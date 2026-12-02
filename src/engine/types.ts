@@ -50,11 +50,30 @@ export type EngineKind = 'backtrack' | 'nfa';
 /** 单条迁移的触发条件。null 表示 epsilon（零长）迁移。 */
 export type Guard = CharTest | null;
 
+export interface CharRangeSet {
+  /** 闭区间，按码点；lo <= hi。比较引擎会把这些端点切成互不重叠的字符类。 */
+  lo: number;
+  hi: number;
+}
+
+/** 任意 Unicode 标量码点的上界（U+10FFFF）。 */
+export const MAX_SCALAR = 0x10ffff;
+/** 代理项区间的上界（U+D7FF 与 U+DFFF）；该区间不属于字母表。 */
+export const SURROGATE_LO = 0xd800;
+export const SURROGATE_HI = 0xdfff;
+
 export interface CharTest {
   /** 展示用标签，例如字面量 a、点号 . 或区间 [a-z]。 */
   label: string;
   /** 真正的判定函数；点号对换行也返回 true。 */
   test: (cp: number) => boolean;
+  /**
+   * 该边接受的有限字符集合（并集）。每个元素都是闭区间端点的并集描述；
+   * 点号写作 [0, D7FF] ∪ [E000, 10FFFF]（代理项不是 Unicode 标量，不进入字母表）。
+   * 等价比较据此把所有端点与“字面量未提及的字符”合成有限字符类，
+   * 不需要对 110 万个码点逐个枚举。
+   */
+  ranges: CharRangeSet[];
   /** 对应 AST 节点源码区间，供界面联动高亮。 */
   span: Span;
 }

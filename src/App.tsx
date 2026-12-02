@@ -7,6 +7,8 @@ import { AstTree } from './components/AstTree';
 import { NfaGraph } from './components/NfaGraph';
 import { EventList } from './components/EventList';
 import { BenchmarkPanel } from './components/BenchmarkPanel';
+import { ComparePanel, type CompareSession } from './components/ComparePanel';
+import { DEFAULT_COMPARE_BUDGET } from './engine/equivalence';
 import { deleteExperiment, listExperiments, newId, saveExperiment, type SavedExperiment } from './db';
 import { buildExport, downloadJson, parseImport, ImportValidationError } from './persistence';
 
@@ -28,7 +30,7 @@ const PRESETS: Preset[] = [
   { name: '错误恢复：倒序范围', pattern: '[z-a]', input: 'z' },
 ];
 
-type Tab = 'nfa' | 'ast' | 'benchmark' | 'saved';
+type Tab = 'nfa' | 'ast' | 'benchmark' | 'compare' | 'saved';
 
 export default function App() {
   const [pattern, setPattern] = useState('(a|aa)*b');
@@ -43,6 +45,15 @@ export default function App() {
   const [name, setName] = useState('未命名实验');
   const [toast, setToast] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [compareSession, setCompareSession] = useState<CompareSession>({
+    left: '(a|b)*a',
+    right: '[ab]*',
+    budget: { ...DEFAULT_COMPARE_BUDGET },
+    result: null,
+    dirty: false,
+    history: [],
+    nextNo: 1,
+  });
   const fileRef = useRef<HTMLInputElement>(null);
 
   // 编译只依赖表达式：更换表达式即废掉旧编译产物（useMemo 重新生成）。
@@ -309,6 +320,7 @@ export default function App() {
               <button className={tab === 'nfa' ? 'tab active' : 'tab'} onClick={() => setTab('nfa')}>Thompson 自动机</button>
               <button className={tab === 'ast' ? 'tab active' : 'tab'} onClick={() => setTab('ast')}>解析结构 AST</button>
               <button className={tab === 'benchmark' ? 'tab active' : 'tab'} onClick={() => setTab('benchmark')}>(a|aa)*b 对照基准</button>
+              <button className={tab === 'compare' ? 'tab active' : 'tab'} onClick={() => setTab('compare')}>等价比较</button>
               <button className={tab === 'saved' ? 'tab active' : 'tab'} onClick={() => setTab('saved')}>已存实验 ({saved.length})</button>
             </div>
 
@@ -328,6 +340,17 @@ export default function App() {
               <AstTree ast={compiled.compiled.ast} activeSpan={activeSpan} onHoverSpan={setHoverSpan} />
             )}
             {tab === 'benchmark' && <BenchmarkPanel />}
+            {tab === 'compare' && (
+              <ComparePanel
+                session={compareSession}
+                onSessionChange={setCompareSession}
+                onUseAsInput={(text) => {
+                  setInput(text);
+                  setTab('nfa');
+                  setToast('反例已作为基础实验的新输入；原比较结果不受影响');
+                }}
+              />
+            )}
             {tab === 'saved' && (
               <SavedList saved={saved} onOpen={handleOpen} onDelete={handleDelete} currentId={currentId} />
             )}

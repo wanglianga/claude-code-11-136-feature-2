@@ -269,6 +269,26 @@ table .verdict-badge { margin: 0; padding: 3px 8px; display: inline-block; font-
 .current-row { background: rgba(91, 141, 239, 0.1); }
 .placeholder { padding: 30px 10px; text-align: center; }
 
+/* ---- 等价比较 ---- */
+.compare-panel { display: flex; flex-direction: column; gap: 10px; }
+.compare-editors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.compare-editors h3 { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+.compare-settings { margin-top: 2px; }
+.compare-sources { display: flex; gap: 16px; flex-wrap: wrap; background: #0c1120; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.compare-sources > div { display: flex; flex-direction: column; gap: 4px; }
+.compare-sources code { font-size: 14px; }
+.compare-metrics { grid-template-columns: repeat(6, 1fr); }
+.reachable-scroll { max-height: 320px; overflow: auto; }
+.ce-headline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.ce-text { font-size: 18px; padding: 6px 12px; background: #0c1120; border: 1px solid var(--accent); }
+.ce-ok { color: var(--ok); }
+.ce-bad { color: var(--err); }
+
+@media (max-width: 1180px) {
+  .compare-editors { grid-template-columns: 1fr; }
+  .compare-metrics { grid-template-columns: repeat(3, 1fr); }
+}
+
 .toast {
   position: fixed;
   bottom: 24px;

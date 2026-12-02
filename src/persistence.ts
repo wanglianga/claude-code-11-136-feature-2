@@ -3,6 +3,7 @@
 
 import type { EngineKind, MatchBudget } from './engine/types';
 import { DEFAULT_BUDGET } from './engine/types';
+import type { CompareBudget, CompareResult } from './engine/equivalence';
 import { newId, type SavedExperiment } from './db';
 
 export interface ExportFile {
@@ -72,11 +73,144 @@ export function parseImport(text: string): SavedExperiment {
 }
 
 export function downloadJson(file: ExportFile): void {
-  const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+  downloadJsonData(file, file.experiment.name || 'regex-experiment');
+}
+
+function downloadJsonData(data: unknown, baseName: string, suffix = 'regex-lab.json'): void {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${file.experiment.name || 'regex-experiment'}.regex-lab.json`;
+  a.download = `${baseName || 'regex-experiment'}.${suffix}`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// ---- 等价比较材料导出 ----
+// 导出必须含“实际反例”或“完整可达覆盖”的可复算表示：
+// 字符类划分（含端点与代表码点）、两端原文、字符类覆盖、全部可达产品状态的
+// 左右子集与迁移，或反例的逐码点两侧轨迹。不含无法复算的布尔空话。
+
+export interface CompareExportFile {
+  format: 'regex-lab-comparison';
+  version: 1;
+  exportedAt: string;
+  status: CompareResult['status'];
+  leftSource: string;
+  rightSource: string;
+  /** 字符类划分：每个类的端点、代表码点、两侧是否接受代表字符。 */
+  charClasses: {
+    index: number;
+    lo: string;
+    hi: string;
+    sample: string;
+    label: string;
+    listed: boolean;
+    leftAccepts: boolean;
+    rightAccepts: boolean;
+  }[];
+  /** 反例（若不等价）：真实码点串 + 逐码点两侧轨迹。 */
+  counterexample: {
+    codePoints: string[];
+    text: string;
+    display: string;
+    leftAccepts: boolean;
+    rightAccepts: boolean;
+    classIndices: number[];
+    steps: {
+      index: number;
+      cp: string;
+      label: string;
+      classIndex: number;
+      left: { before: number[]; after: number[]; matched: string[]; dead: boolean; acceptsHere: boolean };
+      right: { before: number[]; after: number[]; matched: string[]; dead: boolean; acceptsHere: boolean };
+    }[];
+    leftNote: string;
+    rightNote: string;
+  } | null;
+  /** 完整可达覆盖（仅等价时）：每个产品状态左右子集与字符类迁移。 */
+  reachable: {
+    id: number;
+    leftSubset: number[];
+    rightSubset: number[];
+    leftAccepting: boolean;
+    rightAccepting: boolean;
+    transitions: { classIndex: number; to: number }[];
+  }[];
+  incompleteNote?: string;
+  checkedPairs: number;
+  stats: CompareResult['stats'];
+  /** 左稿自身字符类划分的累计缓存（固定左稿时）。 */
+  leftCache: { subsets: number; transitions: number };
+}
+
+function cpHex(cp: number): string {
+  return 'U+' + cp.toString(16).toUpperCase().padStart(4, '0');
+}
+
+export function buildCompareExport(result: CompareResult, name: string): CompareExportFile {
+  const ce = result.counterexample;
+  return {
+    format: 'regex-lab-comparison',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    status: result.status,
+    leftSource: result.leftSource,
+    rightSource: result.rightSource,
+    charClasses: result.classes.map((c) => ({
+      index: c.index,
+      lo: cpHex(c.lo),
+      hi: cpHex(c.hi),
+      sample: cpHex(c.sample),
+      label: c.label,
+      listed: c.listed,
+      leftAccepts: c.leftAccepts,
+      rightAccepts: c.rightAccepts,
+    })),
+    counterexample: ce
+      ? {
+          codePoints: ce.codePoints.map(cpHex),
+          text: ce.text,
+          display: ce.display,
+          leftAccepts: ce.leftAccepts,
+          rightAccepts: ce.rightAccepts,
+          classIndices: ce.classIndices,
+          steps: ce.steps.map((s) => ({
+            index: s.index,
+            cp: cpHex(s.cp),
+            label: s.label,
+            classIndex: s.classIndex,
+            left: s.left,
+            right: s.right,
+          })),
+          leftNote: ce.leftNote,
+          rightNote: ce.rightNote,
+        }
+      : null,
+    reachable: result.reachable,
+    incompleteNote: result.incompleteNote,
+    checkedPairs: result.checkedPairs,
+    stats: result.stats,
+    leftCache: {
+      subsets: result.stats.leftCacheSubsetsTotal,
+      transitions: result.stats.leftCacheTransitionsTotal,
+    },
+    name,
+  } as CompareExportFile;
+}
+
+export function downloadCompareExport(result: CompareResult, name: string, compareBudget: CompareBudget): void {
+  void compareBudget;
+  const file = buildCompareExport(result, name);
+  // 校验：等价必须有完整可达覆盖，不等价必须有实际反例，未完成必须写明原因。
+  if (file.status === 'equivalent' && file.reachable.length === 0) {
+    throw new Error('导出校验失败：等价结论缺少完整可达覆盖');
+  }
+  if (file.status === 'different' && file.counterexample === null) {
+    throw new Error('导出校验失败：不等价结论缺少实际反例');
+  }
+  if (file.status === 'incomplete' && !file.incompleteNote) {
+    throw new Error('导出校验失败：未完成结论缺少原因');
+  }
+  downloadJsonData(file, name || 'regex-comparison', 'regex-compare.json');
 }

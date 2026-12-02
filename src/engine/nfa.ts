@@ -39,6 +39,7 @@ export class NfaBuilder {
         const test: CharTest = {
           label: cpLabel(cp),
           test: (c) => c === cp,
+          ranges: [{ lo: cp, hi: cp }],
           span: node.span,
         };
         return this.consumer(test, node.span);
@@ -48,6 +49,11 @@ export class NfaBuilder {
         const test: CharTest = {
           label: '.',
           test: (c) => !isSurrogate(c),
+          // 字母表去掉代理项：D800..DFFF 不属于标量。
+          ranges: [
+            { lo: 0, hi: 0xd7ff },
+            { lo: 0xe000, hi: 0x10ffff },
+          ],
           span: node.span,
         };
         return this.consumer(test, node.span);
@@ -58,6 +64,7 @@ export class NfaBuilder {
         const test: CharTest = {
           label,
           test: (c) => !isSurrogate(c) && ranges.some((r) => c >= r.lo && c <= r.hi),
+          ranges: ranges.map((r) => ({ lo: r.lo, hi: r.hi })),
           span: node.span,
         };
         return this.consumer(test, node.span);

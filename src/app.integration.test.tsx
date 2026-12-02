@@ -136,6 +136,70 @@ describe('App 真实 DOM 交互', () => {
     expect(container.textContent).toContain('匹配：整个输入属于该语言');
   });
 
+  it('等价比较标签页默认给出空串反例与 0 迁移', async () => {
+    await mount();
+    await act(async () => {
+      buttonByText('等价比较').click();
+      await flush();
+    });
+    expect(container.textContent).toContain('不等价');
+    expect(container.textContent).toContain('空串');
+    expect(container.textContent).toContain('字符类划分');
+    const metrics = container.querySelector('.compare-metrics');
+    expect(metrics?.textContent).toContain('0');
+  });
+
+  it('比较面板编辑任一方立即废掉裁决', async () => {
+    await mount();
+    await act(async () => {
+      buttonByText('等价比较').click();
+      await flush();
+    });
+    // 两个比较编辑器（class 比较面板内），取第二个作为右稿。
+    const editors = container.querySelectorAll('textarea.editor-textarea');
+    const right = editors[editors.length - 1] as HTMLTextAreaElement;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(right, 'a*');
+      right.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await flush();
+    });
+    expect(container.textContent).toContain('已编辑：旧裁决立即失效');
+  });
+
+  it('点击反例可作为基础实验新输入，且返回 NFA 标签', async () => {
+    await mount();
+    await act(async () => {
+      buttonByText('等价比较').click();
+      await flush();
+    });
+    await act(async () => {
+      buttonByText('作为基础实验的新输入').click();
+      await flush();
+    });
+    expect(container.textContent).toContain('反例已作为基础实验的新输入');
+    // 返回基础实验（NFA 标签）
+    expect(container.querySelector('svg[aria-label="Thompson NFA 图"]')).toBeTruthy();
+  });
+
+  it('切换标签再回来仍保留比较裁决', async () => {
+    await mount();
+    await act(async () => {
+      buttonByText('等价比较').click();
+      await flush();
+    });
+    expect(container.textContent).toContain('不等价');
+    await act(async () => {
+      buttonByText('解析结构 AST').click();
+      await flush();
+    });
+    await act(async () => {
+      buttonByText('等价比较').click();
+      await flush();
+    });
+    expect(container.textContent).toContain('不等价');
+  });
+
   it('预算耗尽时明确显示尚未完成', async () => {
     await mount();
     const numInputs = container.querySelectorAll('input[type="number"]');

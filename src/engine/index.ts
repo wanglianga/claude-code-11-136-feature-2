@@ -57,3 +57,20 @@ export function accepts(compiled: CompiledRegex, input: string, engine: EngineKi
 export * from './types';
 export { parse } from './parser';
 export { toCodePoints, cpLabel, cpPosToUtf16, utf16ToCpPos, boundaryMarkers } from './utf';
+export {
+  compareAutomata,
+  LeftDfaCache,
+  DEFAULT_COMPARE_BUDGET,
+  escapeCodePoints,
+  type CompareBudget,
+  type CompareResult,
+  type CompareStatus,
+  type CompareStats,
+  type CompareOptions,
+  type Counterexample,
+  type CounterexampleStep,
+  type SideStep,
+  type ClassInfo,
+  type ReachablePair,
+} from './equivalence';
+export { buildCharClasses, verifyPartition, scalarLabel, hexLabel, type CharClass } from './alphabet';

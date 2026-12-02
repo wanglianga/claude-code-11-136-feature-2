@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildExport, parseImport, ImportValidationError } from './persistence';
-import { compile, runMatch } from './engine/index';
+import { buildExport, parseImport, ImportValidationError, buildCompareExport } from './persistence';
+import { compile, runMatch, compareAutomata } from './engine/index';
 
 const base = {
   name: '实验A',
@@ -76,5 +76,50 @@ describe('工程导入导出', () => {
     expect(c.ok).toBe(true);
     expect(runMatch(c.compiled!, '', 'backtrack').verdict).toBe('match');
     expect(runMatch(c.compiled!, 'x', 'backtrack').verdict).toBe('reject');
+  });
+});
+
+describe('等价比较材料导出', () => {
+  const cmp = (left: string, right: string) => {
+    const l = compile(left).compiled!;
+    const r = compile(right).compiled!;
+    return compareAutomata({ source: left, nfa: l.nfa }, { source: right, nfa: r.nfa });
+  };
+
+  it('不等价导出含实际反例与逐码点两侧轨迹', () => {
+    const file = buildCompareExport(cmp('[ab]*', 'a*'), '最短反例');
+    expect(file.format).toBe('regex-lab-comparison');
+    expect(file.status).toBe('different');
+    expect(file.counterexample).not.toBeNull();
+    expect(file.counterexample!.codePoints).toEqual(['U+0062']);
+    expect(file.counterexample!.steps).toHaveLength(1);
+    expect(file.charClasses.length).toBeGreaterThan(0);
+    expect(file.charClasses.every((c) => c.sample.startsWith('U+'))).toBe(true);
+  });
+
+  it('等价导出含完整可达覆盖', () => {
+    const file = buildCompareExport(cmp('(a|b)*', '[ab]*'), '等价');
+    expect(file.status).toBe('equivalent');
+    expect(file.reachable.length).toBeGreaterThan(0);
+    // 每个可达状态的每个字符类都有迁移，才是完整覆盖。
+    for (const p of file.reachable) {
+      expect(p.transitions.length).toBe(file.charClasses.length);
+    }
+  });
+
+  it('未完成导出写明原因与已检查范围', () => {
+    const l = compile('(a|b)*a').compiled!;
+    const r = compile('[ab]*a').compiled!;
+    const res = compareAutomata(
+      { source: '(a|b)*a', nfa: l.nfa },
+      { source: '[ab]*a', nfa: r.nfa },
+      { budget: { maxPairs: 2, maxTransitions: 1 } },
+    );
+    const file = buildCompareExport(res, '未完成');
+    expect(file.status).toBe('incomplete');
+    expect(file.incompleteNote).toBeTruthy();
+    expect(file.checkedPairs).toBeGreaterThanOrEqual(1);
+    expect(file.counterexample).toBeNull();
+    expect(file.reachable).toHaveLength(0);
   });
 });
